@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lyric Speaker</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #050507;
+    --surface: #0d0d14;
+    --border: rgba(255,255,255,0.08);
+    --text-primary: #f0ede8;
+    --text-secondary: rgba(240,237,232,0.45);
+    --text-muted: rgba(240,237,232,0.2);
+    --accent: #c8b8a2;
+    --accent-glow: rgba(200,184,162,0.15);
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text-primary);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* HEADER */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.5rem 2.5rem;
+    border-bottom: 0.5px solid var(--border);
+    position: relative;
+    z-index: 10;
+  }
+  .logo {
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.1rem;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+  .logo span { font-style: italic; color: var(--text-primary); }
+  .header-hint {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  /* LAYOUT */
+  .main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 380px;
+    gap: 0;
+    min-height: calc(100vh - 65px);
+  }
+
+  /* LYRIC DISPLAY */
+  .lyric-stage {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 4rem 3rem;
+    overflow: hidden;
+    background: radial-gradient(ellipse at 50% 60%, rgba(200,184,162,0.04) 0%, transparent 70%);
+  }
+
+  .lyric-stage::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(circle at 20% 80%, rgba(120,100,160,0.05) 0%, transparent 50%),
+      radial-gradient(circle at 80% 20%, rgba(160,120,80,0.04) 0%, transparent 50%);
+    pointer-events: none;
+  }
+
+  .lyric-wrapper {
+    position: relative;
+    text-align: center;
+    max-width: 640px;
+    width: 100%;
+  }
+
+  .lyric-prev {
+    font-family: 'DM Serif Display', serif;
+    font-size: clamp(1rem, 2vw, 1.3rem);
+    color: var(--text-muted);
+    margin-bottom: 2rem;
+    opacity: 0.6;
+    transition: opacity 0.8s ease;
+    min-height: 2rem;
+  }
+
+  .lyric-current {
+    font-family: 'DM Serif Display', serif;
+    font-size: clamp(2rem, 4vw, 3.2rem);
+    color: var(--text-primary);
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    position: relative;
+    min-height: 4rem;
+  }
+
+  .lyric-current .word {
+    display: inline-block;
+    opacity: 0;
+    transform: translateY(18px);
+    transition: opacity 0.35s ease, transform 0.35s ease;
+    margin-right: 0.22em;
+  }
+  .lyric-current .word.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  .lyric-current .word.highlight {
+    color: var(--accent);
+  }
+
+  .lyric-next {
+    font-family: 'DM Serif Display', serif;
+    font-size: clamp(0.9rem, 1.8vw, 1.1rem);
+    color: var(--text-muted);
+    margin-top: 2rem;
+    opacity: 0.5;
+    transition: opacity 0.8s ease;
+    min-height: 2rem;
+  }
+
+  /* Visualizer bars */
+  .visualizer {
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 40px;
+    margin: 3rem auto 0;
+    justify-content: center;
+  }
+  .bar {
+    width: 3px;
+    background: var(--accent);
+    border-radius: 2px;
+    opacity: 0.5;
+    transition: height 0.1s ease;
+    min-height: 3px;
+  }
+
+  /* no-lyrics state */
+  .beat-display {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 80px;
+  }
+  .beat-circle {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    opacity: 0.3;
+    transition: opacity 0.1s, transform 0.1s;
+  }
+
+  /* Song info overlay */
+  .song-info-overlay {
+    position: absolute;
+    top: 2rem;
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    opacity: 0;
+    transition: opacity 0.6s ease;
+  }
+  .song-info-overlay.visible { opacity: 1; }
+  .song-info-overlay .song-title-big {
+    font-family: 'DM Serif Display', serif;
+    font-size: 0.85rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+  }
+  .song-info-overlay .artist-big {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    letter-spacing: 0.1em;
+    margin-top: 0.25rem;
+  }
+
+  /* SIDEBAR */
+  .sidebar {
+    border-left: 0.5px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    overflow: hidden;
+  }
+
+  /* Now playing */
+  .now-playing {
+    padding: 2rem;
+    border-bottom: 0.5px solid var(--border);
+  }
+  .section-label {
+    font-size: 0.68rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 1.25rem;
+  }
+
+  .album-row {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+  .album-art {
+    width: 56px;
+    height: 56px;
+    border-radius: 6px;
+    background: linear-gradient(135deg, #2a2030, #1a1520);
+    border: 0.5px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    flex-shrink: 0;
+    overflow: hidden;
+    position: relative;
+  }
+  .album-art-pulse {
+    position: absolute;
+    inset: 0;
+    border-radius: 6px;
+    background: radial-gradient(circle, rgba(200,184,162,0.15) 0%, transparent 70%);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .album-art.playing .album-art-pulse { opacity: 1; animation: pulse-glow 2s ease-in-out infinite; }
+  @keyframes pulse-glow {
+    0%, 100% { opacity: 0.3; }
+    50% { opacity: 0.9; }
+  }
+
+  .song-meta { flex: 1; min-width: 0; }
+  .song-title {
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .song-artist {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    margin-top: 0.2rem;
+  }
+
+  /* Progress bar */
+  .progress-section { margin-top: 1.25rem; }
+  .progress-bar-track {
+    height: 2px;
+    background: var(--border);
+    border-radius: 2px;
+    position: relative;
+    cursor: pointer;
+  }
+  .progress-bar-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 2px;
+    width: 0%;
+    transition: width 0.5s linear;
+  }
+  .progress-times {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 0.5rem;
+    font-size: 0.68rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Controls */
+  .controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1.5rem;
+    margin-top: 1.25rem;
+  }
+  .ctrl-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--text-secondary);
+    padding: 0.4rem;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 0.2s, background 0.2s;
+  }
+  .ctrl-btn:hover { color: var(--text-primary); background: rgba(255,255,255,0.05); }
+  .ctrl-btn.play-btn {
+    width: 44px;
+    height: 44px;
+    border: 0.5px solid var(--accent);
+    color: var(--accent);
+  }
+  .ctrl-btn.play-btn:hover { background: var(--accent-glow); }
+  .ctrl-btn svg { width: 18px; height: 18px; }
+  .ctrl-btn.play-btn svg { width: 22px; height: 22px; }
+
+  /* Song search */
+  .search-section {
+    padding: 1.5rem 2rem;
+    border-bottom: 0.5px solid var(--border);
+  }
+  .search-input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .search-input-wrap svg {
+    position: absolute;
+    left: 10px;
+    color: var(--text-muted);
+    width: 14px;
+    height: 14px;
+    pointer-events: none;
+  }
+  .search-input {
+    width: 100%;
+    background: rgba(255,255,255,0.04);
+    border: 0.5px solid var(--border);
+    border-radius: 8px;
+    color: var(--text-primary);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.82rem;
+    padding: 0.6rem 0.75rem 0.6rem 2.2rem;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .search-input::placeholder { color: var(--text-muted); }
+  .search-input:focus { border-color: rgba(200,184,162,0.3); }
+
+  /* Playlist */
+  .playlist-section { flex: 1; overflow-y: auto; padding: 1.5rem 0; }
+  .playlist-section::-webkit-scrollbar { width: 0; }
+
+  .playlist-item {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    padding: 0.65rem 2rem;
+    cursor: pointer;
+    transition: background 0.15s;
+    border-radius: 0;
+  }
+  .playlist-item:hover { background: rgba(255,255,255,0.03); }
+  .playlist-item.active { background: rgba(200,184,162,0.07); }
+  .playlist-item.active .pi-title { color: var(--accent); }
+
+  .pi-num {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    width: 16px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+  }
+  .playlist-item.active .pi-num { display: none; }
+  .pi-playing-icon {
+    display: none;
+    width: 16px;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .playlist-item.active .pi-playing-icon { display: flex; }
+  .pi-playing-icon span {
+    display: inline-block;
+    width: 2px;
+    background: var(--accent);
+    border-radius: 2px;
+    margin: 0 1px;
+    animation: bar-anim 0.7s ease-in-out infinite alternate;
+  }
+  .pi-playing-icon span:nth-child(2) { animation-delay: 0.15s; height: 6px; }
+  .pi-playing-icon span:nth-child(3) { animation-delay: 0.3s; height: 10px; }
+  @keyframes bar-anim {
+    from { height: 4px; }
+    to { height: 12px; }
+  }
+
+  .pi-info { flex: 1; min-width: 0; }
+  .pi-title {
+    font-size: 0.82rem;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: color 0.2s;
+  }
+  .pi-artist { font-size: 0.72rem; color: var(--text-secondary); margin-top: 0.1rem; }
+  .pi-dur { font-size: 0.68rem; color: var(--text-muted); flex-shrink: 0; }
+
+  /* Idle state */
+  .idle-message {
+    text-align: center;
+    padding: 3rem 2rem;
+  }
+  .idle-message .big-char {
+    font-family: 'DM Serif Display', serif;
+    font-size: 5rem;
+    color: var(--text-muted);
+    opacity: 0.3;
+    display: block;
+    margin-bottom: 1rem;
+  }
+  .idle-message p {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    line-height: 1.6;
+  }
+
+  /* Responsive */
+  @media (max-width: 700px) {
+    .main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    .sidebar { border-left: none; border-top: 0.5px solid var(--border); max-height: 320px; }
+    .lyric-stage { padding: 2.5rem 1.5rem; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Lyric <span>Speaker</span></div>
+  <div class="header-hint">Lyric Sync Technology</div>
+</header>
+
+<div class="main">
+
+  <!-- LYRIC STAGE -->
+  <div class="lyric-stage" id="stage">
+    <div class="song-info-overlay" id="songInfoOverlay">
+      <div class="song-title-big" id="overlayTitle">—</div>
+      <div class="artist-big" id="overlayArtist">—</div>
+    </div>
+
+    <div class="lyric-wrapper" id="lyricWrapper">
+      <div class="idle-message" id="idleMsg">
+        <span class="big-char">♩</span>
+        <p>Wähle einen Song aus der Playlist<br>und erlebe Texte als lebendige Kunst.</p>
+      </div>
+      <div id="lyricDisplay" style="display:none;">
+        <div class="lyric-prev" id="lyricPrev"></div>
+        <div class="lyric-current" id="lyricCurrent"></div>
+        <div class="lyric-next" id="lyricNext"></div>
+      </div>
+    </div>
+
+    <div class="visualizer" id="visualizer" style="display:none;">
+      <!-- bars injected by JS -->
+    </div>
+  </div>
+
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+
+    <div class="now-playing">
+      <div class="section-label">Spielt gerade</div>
+      <div class="album-row">
+        <div class="album-art" id="albumArt">
+          <div class="album-art-pulse"></div>
+          <span id="albumEmoji">♪</span>
+        </div>
+        <div class="song-meta">
+          <div class="song-title" id="npTitle">Kein Song ausgewählt</div>
+          <div class="song-artist" id="npArtist">—</div>
+        </div>
+      </div>
+
+      <div class="progress-section">
+        <div class="progress-bar-track" id="progressTrack">
+          <div class="progress-bar-fill" id="progressFill"></div>
+        </div>
+        <div class="progress-times">
+          <span id="timeElapsed">0:00</span>
+          <span id="timeTotal">0:00</span>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="ctrl-btn" id="btnPrev" title="Zurück">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/>
+          </svg>
+        </button>
+        <button class="ctrl-btn play-btn" id="btnPlay" title="Play">
+          <svg viewBox="0 0 24 24" fill="currentColor" id="playIcon">
+            <polygon points="5 3 19 12 5 21 5 3"/>
+          </svg>
+        </button>
+        <button class="ctrl-btn" id="btnNext" title="Weiter">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="search-section">
+      <div class="section-label">Playlist</div>
+      <div class="search-input-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        <input type="text" class="search-input" id="searchInput" placeholder="Song oder Künstler suchen…">
+      </div>
+    </div>
+
+    <div class="playlist-section" id="playlistSection"></div>
+  </div>
+</div>
+
+<script>
+const SONGS = [
+  {
+    id: 1, emoji: '🌙',
+    title: 'Blinding Lights', artist: 'The Weeknd',
+    duration: 200,
+    lyrics: [
+      { time: 0, text: 'I\'ve been tryna call' },
+      { time: 4, text: 'I\'ve been on my own for long enough' },
+      { time: 8, text: 'Maybe you can show me how to love, maybe' },
+      { time: 13, text: 'I\'m going through withdrawals' },
+      { time: 17, text: 'You don\'t even have to do too much' },
+      { time: 21, text: 'You can turn me on with just a touch, baby' },
+      { time: 26, text: 'I look around and' },
+      { time: 29, text: 'Sin City\'s cold and empty' },
+      { time: 33, text: 'No one\'s around to judge me' },
+      { time: 37, text: 'I can\'t see clearly when you\'re gone' },
+      { time: 43, text: 'I said, ooh, I\'m blinded by the lights' },
+      { time: 49, text: 'No, I can\'t sleep until I feel your touch' },
+      { time: 55, text: 'I said, ooh, I\'m drowning in the night' },
+      { time: 61, text: 'Oh, when I\'m like this, you\'re the one I trust' },
+      { time: 68, text: 'Hey, hey, hey' },
+      { time: 74, text: 'I\'m running out of time' },
+      { time: 78, text: '\'Cause I can see the sun light up the sky' },
+      { time: 83, text: 'So I hit the road in overdrive, baby' },
+      { time: 88, text: 'Oh, the city\'s cold and empty' },
+      { time: 92, text: 'No one\'s around to judge me' },
+      { time: 96, text: 'I can\'t see clearly when you\'re gone' },
+    ]
+  },
+  {
+    id: 2, emoji: '🔥',
+    title: 'Levitating', artist: 'Dua Lipa',
+    duration: 203,
+    lyrics: [
+      { time: 0, text: 'If you wanna run away with me' },
+      { time: 4, text: 'I know a galaxy and I can take you for a ride' },
+      { time: 9, text: 'I had a premonition that we fell into a rhythm' },
+      { time: 14, text: 'Where the music don\'t stop for life' },
+      { time: 18, text: 'Glitter in the sky, glitter in my eyes' },
+      { time: 22, text: 'Shining just the way I like' },
+      { time: 26, text: 'If you\'re feeling like you need a little bit of company' },
+      { time: 31, text: 'You met me at the perfect time' },
+      { time: 36, text: 'You want me, I want you, baby' },
+      { time: 40, text: 'My sugarboo, I\'m levitating' },
+      { time: 44, text: 'The Milky Way, we\'re renegading' },
+      { time: 48, text: 'Yeah, yeah, yeah, yeah, yeah' },
+      { time: 52, text: 'I got you, moonlight, you\'re my starlight' },
+      { time: 56, text: 'I need you all night, come on, dance with me' },
+      { time: 61, text: 'I\'m levitating' },
+    ]
+  },
+  {
+    id: 3, emoji: '🌊',
+    title: 'drivers license', artist: 'Olivia Rodrigo',
+    duration: 242,
+    lyrics: [
+      { time: 0, text: 'I got my driver\'s license last week' },
+      { time: 4, text: 'Just like we always talked about' },
+      { time: 8, text: '\'Cause you were so excited for me' },
+      { time: 12, text: 'To finally drive up to your house' },
+      { time: 17, text: 'But today I drove through the suburbs' },
+      { time: 22, text: 'Crying \'cause you weren\'t around' },
+      { time: 28, text: 'And you\'re probably with that blonde girl' },
+      { time: 33, text: 'Who always made me doubt' },
+      { time: 38, text: 'She\'s so much older than me' },
+      { time: 42, text: 'She\'s everything I\'m insecure about' },
+      { time: 48, text: 'And I\'ll drive and I\'ll cry and I\'ll cry' },
+      { time: 53, text: 'And I\'ll love you for the rest of my life' },
+      { time: 59, text: 'Red lights, stop signs' },
+      { time: 63, text: 'I still see your face in the white cars' },
+      { time: 67, text: 'Front yards' },
+      { time: 71, text: 'Can\'t drive past the places we used to go to' },
+      { time: 76, text: 'And I always will' },
+    ]
+  },
+  {
+    id: 4, emoji: '⚡',
+    title: 'As It Was', artist: 'Harry Styles',
+    duration: 167,
+    lyrics: [
+      { time: 0, text: 'Holding me back' },
+      { time: 3, text: 'Gravity\'s keeping me down' },
+      { time: 7, text: 'Tell me what you need' },
+      { time: 11, text: 'What are words?' },
+      { time: 15, text: 'In this world you can\'t always be right' },
+      { time: 19, text: 'Come on, come on, come on' },
+      { time: 23, text: 'Let me go' },
+      { time: 27, text: 'In this world, it\'s just us' },
+      { time: 32, text: 'You know it\'s not the same as it was' },
+      { time: 37, text: 'In this world, it\'s just us' },
+      { time: 42, text: 'You know it\'s not the same as it was' },
+      { time: 47, text: 'As it was, as it was, as it was' },
+      { time: 53, text: 'You know it\'s not the same' },
+      { time: 58, text: 'Answer the phone, Harry, it\'s not the same' },
+      { time: 64, text: 'Answer the phone' },
+      { time: 68, text: 'Go home, get ahead, light-speed internet' },
+      { time: 73, text: 'I don\'t wanna talk about the way that it was' },
+    ]
+  },
+  {
+    id: 5, emoji: '🌸',
+    title: 'Flowers', artist: 'Miley Cyrus',
+    duration: 200,
+    lyrics: [
+      { time: 0, text: 'We were good, we were gold' },
+      { time: 4, text: 'Kinda dream that can\'t be sold' },
+      { time: 8, text: 'We were right till we weren\'t' },
+      { time: 12, text: 'Built a home and watched it burn' },
+      { time: 17, text: 'I didn\'t want to leave you' },
+      { time: 21, text: 'I didn\'t want to lie' },
+      { time: 25, text: 'Started to cry but then remembered I' },
+      { time: 30, text: 'I can buy myself flowers' },
+      { time: 34, text: 'Write my name in the sand' },
+      { time: 38, text: 'Talk to myself for hours' },
+      { time: 42, text: 'Say things you don\'t understand' },
+      { time: 47, text: 'I can take myself dancing' },
+      { time: 51, text: 'And I can hold my own hand' },
+      { time: 55, text: 'Yeah, I can love me better than you can' },
+    ]
+  },
+  {
+    id: 6, emoji: '🎭',
+    title: 'Bohemian Rhapsody', artist: 'Queen',
+    duration: 354,
+    lyrics: [
+      { time: 0, text: 'Is this the real life?' },
+      { time: 4, text: 'Is this just fantasy?' },
+      { time: 8, text: 'Caught in a landslide' },
+      { time: 12, text: 'No escape from reality' },
+      { time: 16, text: 'Open your eyes' },
+      { time: 20, text: 'Look up to the skies and see' },
+      { time: 25, text: 'I\'m just a poor boy, I need no sympathy' },
+      { time: 31, text: 'Because it\'s easy come, easy go' },
+      { time: 36, text: 'A little high, little low' },
+      { time: 41, text: 'Anyway the wind blows doesn\'t really matter to me' },
+      { time: 48, text: 'To me' },
+      { time: 54, text: 'Mama, just killed a man' },
+      { time: 59, text: 'Put a gun against his head' },
+      { time: 63, text: 'Pulled my trigger, now he\'s dead' },
+      { time: 67, text: 'Mama, life had just begun' },
+      { time: 72, text: 'But now I\'ve gone and thrown it all away' },
+    ]
+  },
+];
+
+let currentSongIndex = -1;
+let isPlaying = false;
+let elapsedTime = 0;
+let ticker = null;
+let currentLyricIndex = -1;
+let animBars = [];
+let filteredSongs = [...SONGS];
+
+// Build visualizer
+const vizEl = document.getElementById('visualizer');
+for (let i = 0; i < 32; i++) {
+  const b = document.createElement('div');
+  b.className = 'bar';
+  b.style.height = '4px';
+  vizEl.appendChild(b);
+  animBars.push(b);
+}
+
+// Render playlist
+function renderPlaylist(songs) {
+  const pl = document.getElementById('playlistSection');
+  pl.innerHTML = '';
+  songs.forEach((song, idx) => {
+    const realIdx = SONGS.indexOf(song);
+    const isActive = realIdx === currentSongIndex;
+    const dur = formatTime(song.duration);
+    const div = document.createElement('div');
+    div.className = 'playlist-item' + (isActive ? ' active' : '');
+    div.innerHTML = `
+      <div class="pi-num">${idx + 1}</div>
+      <div class="pi-playing-icon">
+        <span></span><span></span><span></span>
+      </div>
+      <div class="pi-info">
+        <div class="pi-title">${song.title}</div>
+        <div class="pi-artist">${song.artist}</div>
+      </div>
+      <div class="pi-dur">${dur}</div>
+    `;
+    div.addEventListener('click', () => loadSong(realIdx));
+    pl.appendChild(div);
+  });
+}
+
+function formatTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+function loadSong(idx) {
+  currentSongIndex = idx;
+  elapsedTime = 0;
+  currentLyricIndex = -1;
+  const song = SONGS[idx];
+
+  document.getElementById('npTitle').textContent = song.title;
+  document.getElementById('npArtist').textContent = song.artist;
+  document.getElementById('albumEmoji').textContent = song.emoji;
+  document.getElementById('timeTotal').textContent = formatTime(song.duration);
+  document.getElementById('timeElapsed').textContent = '0:00';
+  document.getElementById('progressFill').style.width = '0%';
+  document.getElementById('overlayTitle').textContent = song.title;
+  document.getElementById('overlayArtist').textContent = song.artist.toUpperCase();
+
+  document.getElementById('idleMsg').style.display = 'none';
+  document.getElementById('lyricDisplay').style.display = 'block';
+  document.getElementById('visualizer').style.display = 'flex';
+
+  const overlay = document.getElementById('songInfoOverlay');
+  overlay.classList.add('visible');
+  setTimeout(() => overlay.classList.remove('visible'), 3000);
+
+  clearLyrics();
+  renderPlaylist(filteredSongs);
+  startPlay();
+}
+
+function clearLyrics() {
+  document.getElementById('lyricPrev').textContent = '';
+  document.getElementById('lyricCurrent').innerHTML = '';
+  document.getElementById('lyricNext').textContent = '';
+}
+
+function startPlay() {
+  isPlaying = true;
+  updatePlayBtn();
+  document.getElementById('albumArt').classList.add('playing');
+  clearInterval(ticker);
+  ticker = setInterval(tick, 500);
+}
+
+function pausePlay() {
+  isPlaying = false;
+  updatePlayBtn();
+  document.getElementById('albumArt').classList.remove('playing');
+  clearInterval(ticker);
+  stopBars();
+}
+
+function updatePlayBtn() {
+  document.getElementById('playIcon').setAttribute('d',
+    isPlaying
+      ? 'M6 19h4V5H6v14zm8-14v14h4V5h-4z'
+      : 'M5 3l14 9-14 9V3z'
+  );
+  document.getElementById('playIcon').setAttribute('points', '');
+}
+
+function tick() {
+  if (!isPlaying || currentSongIndex < 0) return;
+  const song = SONGS[currentSongIndex];
+  elapsedTime += 0.5;
+
+  if (elapsedTime >= song.duration) {
+    elapsedTime = 0;
+    currentLyricIndex = -1;
+    const nextIdx = (currentSongIndex + 1) % SONGS.length;
+    loadSong(nextIdx);
+    return;
+  }
+
+  document.getElementById('timeElapsed').textContent = formatTime(elapsedTime);
+  const pct = (elapsedTime / song.duration) * 100;
+  document.getElementById('progressFill').style.width = pct + '%';
+
+  // Find current lyric
+  let li = -1;
+  for (let i = 0; i < song.lyrics.length; i++) {
+    if (elapsedTime >= song.lyrics[i].time) li = i;
+  }
+
+  if (li !== currentLyricIndex) {
+    currentLyricIndex = li;
+    updateLyrics(song, li);
+  }
+
+  animateBars();
+}
+
+function updateLyrics(song, li) {
+  const prev = li > 0 ? song.lyrics[li - 1].text : '';
+  const curr = li >= 0 ? song.lyrics[li].text : '';
+  const next = li >= 0 && li < song.lyrics.length - 1 ? song.lyrics[li + 1].text : '';
+
+  document.getElementById('lyricPrev').textContent = prev;
+  document.getElementById('lyricNext').textContent = next;
+
+  const currEl = document.getElementById('lyricCurrent');
+  currEl.innerHTML = '';
+
+  if (curr) {
+    const words = curr.split(' ');
+    words.forEach((word, wi) => {
+      const span = document.createElement('span');
+      span.className = 'word';
+      span.textContent = word;
+      if (wi === 0) span.classList.add('highlight');
+      currEl.appendChild(span);
+      setTimeout(() => span.classList.add('visible'), wi * 60);
+    });
+  }
+}
+
+let barTimeout;
+function animateBars() {
+  animBars.forEach(b => {
+    const h = 4 + Math.random() * 36;
+    b.style.height = h + 'px';
+    b.style.opacity = 0.2 + Math.random() * 0.5;
+  });
+}
+function stopBars() {
+  animBars.forEach(b => { b.style.height = '4px'; b.style.opacity = '0.2'; });
+}
+
+// Controls
+document.getElementById('btnPlay').addEventListener('click', () => {
+  if (currentSongIndex < 0) { loadSong(0); return; }
+  if (isPlaying) pausePlay(); else startPlay();
+});
+document.getElementById('btnNext').addEventListener('click', () => {
+  if (currentSongIndex < 0) return;
+  loadSong((currentSongIndex + 1) % SONGS.length);
+});
+document.getElementById('btnPrev').addEventListener('click', () => {
+  if (currentSongIndex < 0) return;
+  if (elapsedTime > 3) { elapsedTime = 0; currentLyricIndex = -1; clearLyrics(); return; }
+  loadSong((currentSongIndex - 1 + SONGS.length) % SONGS.length);
+});
+
+// Progress click to seek
+document.getElementById('progressTrack').addEventListener('click', e => {
+  if (currentSongIndex < 0) return;
+  const rect = e.currentTarget.getBoundingClientRect();
+  const pct = (e.clientX - rect.left) / rect.width;
+  elapsedTime = pct * SONGS[currentSongIndex].duration;
+  currentLyricIndex = -1;
+});
+
+// Search
+document.getElementById('searchInput').addEventListener('input', e => {
+  const q = e.target.value.toLowerCase();
+  filteredSongs = q
+    ? SONGS.filter(s => s.title.toLowerCase().includes(q) || s.artist.toLowerCase().includes(q))
+    : [...SONGS];
+  renderPlaylist(filteredSongs);
+});
+
+// Init
+renderPlaylist(filteredSongs);
+</script>
+</body>
+</html>
